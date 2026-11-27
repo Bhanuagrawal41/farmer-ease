@@ -542,7 +542,7 @@ export default function MainPage() {
                       {/* ==================== 3. REBHA AI COPILOT WORKSPACE ==================== */}
                       <section
                         id="rebha-copilot"
-                        className="w-full py-space-xl bg-surface border-t border-b border-surface-container-highest/60"
+                        className="hidden"
                       >
                         <div className="max-w-7xl mx-auto px-gutter space-y-space-lg">
                           {/* Section Header */}
@@ -833,7 +833,7 @@ export default function MainPage() {
                               </div>
 
                               {/* Right Main Panel (Col 8) */}
-                              <div className="lg:col-span-8 p-space-md sm:p-space-lg flex flex-col justify-between space-y-space-md bg-surface-container-lowest">
+                              <div className="hidden">
                                 {/* Consultation Header */}
                                 <div className="flex items-center justify-between pb-space-sm border-b border-surface-container-highest">
                                   <div className="flex items-center gap-2">
