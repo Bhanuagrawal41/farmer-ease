@@ -10,7 +10,6 @@ from PIL import Image
 
 # --- PYTORCH & HUGGING FACE IMPORTS ---
 import torch.nn as nn
-from transformers import pipeline
 from torchvision.models import mobilenet_v2
 from torchvision import transforms 
 # --- End of Imports ---
@@ -18,8 +17,9 @@ from torchvision import transforms
 os.environ['TRANSFORMERS_NO_ADVISORY_WARNINGS'] = 'true'
 
 app = Flask(__name__)
-LLAMA_MODEL_NAME = "TinyLlama/TinyLlama-1.1B-Chat-v1.0" 
 CNN_MODEL_PATH = "image_model/plant_disease_model.pth" 
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODEL = "llama-3.3-70b-versatile"
 
 # =======================================================
 # 1. MODEL DEFINITIONS & LOADING
@@ -51,46 +51,39 @@ IMAGE_TRANSFORM = transforms.Compose([
     transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
 ])
 
-# 1. Load CNN Model
 CNN_MODEL = None
-try:
-    print("Loading Plant Disease CNN model...")
-    CNN_MODEL = mobilenet_v2(weights=None)
-    in_features = CNN_MODEL.classifier[1].in_features
-    CNN_MODEL.classifier[1] = nn.Linear(in_features, len(CLASS_NAMES))
-    
-    state_dict = torch.load(CNN_MODEL_PATH, map_location=torch.device('cpu'))
-    CNN_MODEL.load_state_dict(state_dict)
-    CNN_MODEL.eval()
-    print("✅ Plant Disease CNN model loaded successfully!")
-except Exception as e:
-    print(f"⚠️ Error loading CNN model: {e}")
-    CNN_MODEL = None
-
-# 2. Load Whisper Model
 WHISPER_MODEL = None
-try:
-    print("Loading Whisper model (tiny)...")
-    WHISPER_MODEL = whisper.load_model("tiny")
-    print("✅ Whisper model loaded successfully!")
-except Exception as e:
-    print(f"⚠️ Error loading Whisper model: {e}")
-    WHISPER_MODEL = None
 
-# 3. Load TinyLlama Pipeline
-LLAMA_PIPELINE = None
-try:
-    print("Loading TinyLlama pipeline...")
-    LLAMA_PIPELINE = pipeline(
-        "text-generation",
-        model=LLAMA_MODEL_NAME,
-        model_kwargs={"device_map": "cpu"},
-        dtype=torch.float32
-    )
-    print("✅ TinyLlama pipeline loaded successfully!")
-except Exception as e:
-    print(f"⚠️ Error loading TinyLlama pipeline: {e}")
-    LLAMA_PIPELINE = None
+def get_cnn_model():
+    """Load the image model only when an image request needs it."""
+    global CNN_MODEL
+    if CNN_MODEL is None:
+        try:
+            print("Loading Plant Disease CNN model...")
+            model = mobilenet_v2(weights=None)
+            in_features = model.classifier[1].in_features
+            model.classifier[1] = nn.Linear(in_features, len(CLASS_NAMES))
+            state_dict = torch.load(CNN_MODEL_PATH, map_location=torch.device("cpu"))
+            model.load_state_dict(state_dict)
+            model.eval()
+            CNN_MODEL = model
+            print("✅ Plant Disease CNN model loaded successfully!")
+        except Exception as e:
+            print(f"⚠️ Error loading CNN model: {e}")
+    return CNN_MODEL
+
+
+def get_whisper_model():
+    """Load Whisper only when a voice request needs it."""
+    global WHISPER_MODEL
+    if WHISPER_MODEL is None:
+        try:
+            print("Loading Whisper model (tiny)...")
+            WHISPER_MODEL = whisper.load_model("tiny")
+            print("✅ Whisper model loaded successfully!")
+        except Exception as e:
+            print(f"⚠️ Error loading Whisper model: {e}")
+    return WHISPER_MODEL
 
 # =======================================================
 # 2. ADVISORY & INFERENCE LOGIC
@@ -116,25 +109,35 @@ DISEASE_ADVICE_KNOWLEDGEBASE = {
 }
 
 def get_llama_advice(user_query, system_prompt=SYSTEM_PROMPT):
-    """Generates advice using TinyLlama or fallback rules."""
+    """Generates advice using Groq, with a local fallback if unavailable."""
     query_lower = user_query.lower()
 
-    if LLAMA_PIPELINE:
+    groq_api_key = os.getenv("GROQ_API_KEY")
+    if groq_api_key:
         try:
-            prompt_formatted = f"<|system|>\n{system_prompt}</s>\n<|user|>\n{user_query}</s>\n<|assistant|>\n"
-            outputs = LLAMA_PIPELINE(
-                prompt_formatted,
-                max_new_tokens=150,
-                do_sample=True,
-                temperature=0.7,
-                top_p=0.9
+            response = requests.post(
+                GROQ_API_URL,
+                headers={
+                    "Authorization": f"Bearer {groq_api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": GROQ_MODEL,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_query},
+                    ],
+                    "temperature": 0.7,
+                    "max_tokens": 300,
+                },
+                timeout=45,
             )
-            generated_text = outputs[0]['generated_text']
-            if "<|assistant|>\n" in generated_text:
-                return generated_text.split("<|assistant|>\n")[-1].strip()
-            return generated_text.strip()
+            response.raise_for_status()
+            content = response.json()["choices"][0]["message"]["content"]
+            if content and content.strip():
+                return content.strip()
         except Exception as e:
-            print(f"Error during TinyLlama generation: {e}")
+            print(f"Error during Groq generation: {e}")
 
     # Fallback advisory responses if pipeline generation encounters issues
     if "late blight" in query_lower or "blight" in query_lower:
@@ -148,7 +151,8 @@ def get_llama_advice(user_query, system_prompt=SYSTEM_PROMPT):
 
 def predict_cnn_disease(image_file):
     """Performs real CNN inference on an uploaded image file."""
-    if not CNN_MODEL:
+    model = get_cnn_model()
+    if not model:
         return "Potato___Late_blight"
 
     try:
@@ -158,7 +162,7 @@ def predict_cnn_disease(image_file):
         tensor = IMAGE_TRANSFORM(image).unsqueeze(0)
 
         with torch.no_grad():
-            outputs = CNN_MODEL(tensor)
+            outputs = model(tensor)
             _, predicted_idx = torch.max(outputs, 1)
             idx = predicted_idx.item()
             if 0 <= idx < len(CLASS_NAMES):
@@ -170,7 +174,8 @@ def predict_cnn_disease(image_file):
 
 def transcribe_audio(audio_file):
     """Transcribes audio using Whisper."""
-    if not WHISPER_MODEL or not audio_file:
+    model = get_whisper_model() if audio_file else None
+    if not model:
         return "I need advice on managing pests on my crop."
 
     try:
@@ -181,7 +186,7 @@ def transcribe_audio(audio_file):
             audio_file.save(temp_audio.name)
             temp_path = temp_audio.name
 
-        result = WHISPER_MODEL.transcribe(temp_path)
+        result = model.transcribe(temp_path)
         os.remove(temp_path)
         text = result.get("text", "").strip()
         return text if text else "I have a question about my crop health."
