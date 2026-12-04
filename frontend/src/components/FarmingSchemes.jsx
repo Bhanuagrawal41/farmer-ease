@@ -80,6 +80,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { API } from "../utils/api";
 
 const FarmingSchemes = ({ onClose }) => {
   const [news, setNews] = useState([]);
@@ -90,9 +91,9 @@ const FarmingSchemes = ({ onClose }) => {
     const fetchNews = async () => {
       try {
 
-         await fetch("http://127.0.0.1:8080/api/scrape");
+         await fetch(API.scrape);
          
-        const res = await fetch("http://127.0.0.1:8080/api/news");
+        const res = await fetch(API.news);
         const data = await res.json();
         setNews(data.news || []);
       } catch (err) {

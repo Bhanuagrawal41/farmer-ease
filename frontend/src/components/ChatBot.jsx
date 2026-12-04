@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Camera, Mic, StopCircle, Send, RotateCcw, Leaf, Zap } from 'lucide-react';
+import BASE_URL from '../utils/api';
 
 const SYSTEM_PROMPT = `You are Rebha AI — FarmEase's agronomic intelligence copilot. You ingest satellite imagery, soil probe data, and weather telemetry to deliver precise, actionable farm intelligence. Answer clearly and concisely. When relevant, cite confidence levels (e.g. "84% confidence"), mention sensor readings, and suggest variable-rate prescriptions. Always end with a question to further assist the farmer.`;
 
@@ -84,7 +85,7 @@ export default function ChatBot() {
     setLoading(true);
 
     try {
-      const res = await fetch(`/api${endpoint}`, {
+      const res = await fetch(`${BASE_URL}/api${endpoint}`, {
         method: 'POST',
         headers: (type !== 'image') ? { 'Content-Type': 'application/json' } : {},
         body,

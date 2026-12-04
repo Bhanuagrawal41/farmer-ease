@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { API } from "../utils/api";
 import { 
   MessageCircle,   // instead of Mail
   Smartphone,      // instead of Phone
@@ -45,7 +46,7 @@ const handleSubmit = async (e) => {
   e.preventDefault();
   try {
     // http://localhost:5000/api/contact
-    const res = await fetch("http://localhost:5000/api/contact", {
+    const res = await fetch(API.contact, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(formData),

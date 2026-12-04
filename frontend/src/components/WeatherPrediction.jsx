@@ -1,5 +1,6 @@
 
 // import React, { useState, useEffect } from "react";
+import { API } from "../utils/api";
 // import {
 //   Cloud,
 //   Sun,
@@ -23,7 +24,7 @@
 //   const fetchWeather = async (lat, lon) => {
 //     setLoading(true);
 //     try {
-//       const res = await axios.get("http://localhost:5000/api/weather", {
+//       const res = await axios.get(API.weather, {
 //         params: { lat, lon },
 //       });
 //       setWeather(res.data);
@@ -218,6 +219,7 @@
 // }
 
 import React, { useState, useEffect } from "react";
+import { API } from "../utils/api";
 import {
   Cloud,
   Sun,
@@ -243,7 +245,7 @@ export default function WeatherPrediction({ onClose }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await axios.get("http://localhost:5000/api/weather", {
+      const res = await axios.get(API.weather, {
         params: { lat, lon },
       });
 
@@ -268,7 +270,7 @@ export default function WeatherPrediction({ onClose }) {
      console.log("Searching weather for city:", city);
     try {
       const geoRes = await axios.get(
-        `http://api.openweathermap.org/geo/1.0/direct`,
+        `https://api.openweathermap.org/geo/1.0/direct`,
         {
 
           params: {

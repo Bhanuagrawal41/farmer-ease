@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { FlaskConical, Send } from 'lucide-react';
+import { API } from '../utils/api';
 // NOTE: Make sure you run 'npm install lucide-react' if you haven't already
 
 const soilTypes = ['Loamy', 'Clay', 'Sandy', 'Alluvial', 'Laterite', 'Red'];
@@ -42,7 +43,7 @@ export default function SoilDiagnosisForm() {
 
     try {
       // Call your Node.js proxy endpoint (the same one used for text chat)
-      const res = await fetch('/api/chat', { 
+      const res = await fetch(API.chat, { 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
