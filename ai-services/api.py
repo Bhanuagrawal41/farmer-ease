@@ -1,18 +1,9 @@
 import os
 import io
-import torch
-import whisper
 import requests
 import json
 import random
 from flask import Flask, request, jsonify
-from PIL import Image
-
-# --- PYTORCH & HUGGING FACE IMPORTS ---
-import torch.nn as nn
-from torchvision.models import mobilenet_v2
-from torchvision import transforms 
-# --- End of Imports ---
 
 os.environ['TRANSFORMERS_NO_ADVISORY_WARNINGS'] = 'true'
 
@@ -44,15 +35,23 @@ CLASS_NAMES = [
     "Tomato___healthy"
 ]
 
-# Image transform for MobileNetV2
-IMAGE_TRANSFORM = transforms.Compose([
-    transforms.Resize((224, 224)),
-    transforms.ToTensor(),
-    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
-])
+# Image transform for MobileNetV2 (initialized lazily with torchvision)
+IMAGE_TRANSFORM = None
 
 CNN_MODEL = None
 WHISPER_MODEL = None
+
+def get_image_transform():
+    """Lazily create the torchvision transform only when image inference is used."""
+    global IMAGE_TRANSFORM
+    if IMAGE_TRANSFORM is None:
+        from torchvision import transforms
+        IMAGE_TRANSFORM = transforms.Compose([
+            transforms.Resize((224, 224)),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+        ])
+    return IMAGE_TRANSFORM
 
 def get_cnn_model():
     """Load the image model only when an image request needs it."""
@@ -60,6 +59,9 @@ def get_cnn_model():
     if CNN_MODEL is None:
         try:
             print("Loading Plant Disease CNN model...")
+            import torch
+            import torch.nn as nn
+            from torchvision.models import mobilenet_v2
             model = mobilenet_v2(weights=None)
             in_features = model.classifier[1].in_features
             model.classifier[1] = nn.Linear(in_features, len(CLASS_NAMES))
@@ -79,6 +81,7 @@ def get_whisper_model():
     if WHISPER_MODEL is None:
         try:
             print("Loading Whisper model (tiny)...")
+            import whisper
             WHISPER_MODEL = whisper.load_model("tiny")
             print("✅ Whisper model loaded successfully!")
         except Exception as e:
@@ -156,10 +159,12 @@ def predict_cnn_disease(image_file):
         return "Potato___Late_blight"
 
     try:
+        import torch
+        from PIL import Image
         # Load and convert image
         image_bytes = image_file.read()
         image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        tensor = IMAGE_TRANSFORM(image).unsqueeze(0)
+        tensor = get_image_transform()(image).unsqueeze(0)
 
         with torch.no_grad():
             outputs = model(tensor)
@@ -197,6 +202,11 @@ def transcribe_audio(audio_file):
 # =======================================================
 # 3. FLASK API ROUTES (Port 5001)
 # =======================================================
+@app.route('/', methods=['GET'])
+@app.route('/health', methods=['GET'])
+def health_check():
+    return jsonify({"status": "ok", "service": "ai-farmease"}), 200
+
 @app.route('/ai/text', methods=['POST'])
 def handle_text_query():
     data = request.get_json(silent=True) or {}
