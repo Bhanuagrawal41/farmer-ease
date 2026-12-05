@@ -10,7 +10,7 @@ os.environ['TRANSFORMERS_NO_ADVISORY_WARNINGS'] = 'true'
 app = Flask(__name__)
 CNN_MODEL_PATH = "image_model/plant_disease_model.pth" 
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
 # =======================================================
 # 1. MODEL DEFINITIONS & LOADING
